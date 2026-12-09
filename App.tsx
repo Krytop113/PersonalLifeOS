@@ -1,20 +1,130 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StatusBar, TouchableOpacity, View } from 'react-native';
+import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { CalendarDays, CheckSquare, Settings, Wallet } from 'lucide-react-native';
+import { PinLockScreen } from './src/components/common/PinLockScreen';
+import { SettingsModal } from './src/components/common/SettingsModal';
+import { COLORS } from './src/components/common/theme';
+import { initializeDatabase } from './src/db/schema';
+import CalendarScreen from './src/screens/CalendarScreen';
+import FinanceScreen from './src/screens/FinanceScreen';
+import JournalScreen from './src/screens/JournalScreen';
+import { notificationService } from './src/services/notification.service';
+import { settingsService } from './src/services/settings.service';
+
+const Tab = createBottomTabNavigator();
+
+const AppDarkTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: COLORS.bgPrimary,
+    card: COLORS.bgSurface,
+    text: COLORS.textPrimary,
+    border: COLORS.borderSubtle,
+    primary: COLORS.accentPrimary,
+  },
+};
 
 export default function App() {
+  const [ready, setReady] = useState(false);
+  const [pinCode, setPinCode] = useState<string | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    async function bootstrap() {
+      await initializeDatabase();
+      await notificationService.initChannelAndPermissions();
+      const savedPin = await settingsService.getPin();
+      setPinCode(savedPin);
+      setUnlocked(!savedPin);
+      setReady(true);
+    }
+    bootstrap();
+  }, []);
+
+  if (!ready) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: COLORS.bgPrimary,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <StatusBar barStyle="light-content" />
+        <ActivityIndicator size="large" color={COLORS.accentPrimary} />
+      </View>
+    );
+  }
+
+  if (pinCode && !unlocked) {
+    return (
+      <>
+        <StatusBar barStyle="light-content" />
+        <PinLockScreen expectedPin={pinCode} onUnlock={() => setUnlocked(true)} />
+      </>
+    );
+  }
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <NavigationContainer theme={AppDarkTheme} key={reloadKey}>
+      <StatusBar barStyle="light-content" />
+      <Tab.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: COLORS.bgSurface },
+          headerTintColor: COLORS.textPrimary,
+          tabBarStyle: {
+            backgroundColor: COLORS.bgSurface,
+            borderTopColor: COLORS.borderSubtle,
+          },
+          tabBarActiveTintColor: COLORS.accentPrimary,
+          tabBarInactiveTintColor: COLORS.textSecondary,
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={() => setSettingsVisible(true)}
+              style={{ marginRight: 16 }}
+            >
+              <Settings size={20} color={COLORS.textPrimary} />
+            </TouchableOpacity>
+          ),
+        }}
+      >
+        <Tab.Screen
+          name="Catatan"
+          component={JournalScreen}
+          options={{
+            title: 'Catatan',
+            tabBarIcon: ({ color, size }) => <CheckSquare size={size} color={color} />,
+          }}
+        />
+        <Tab.Screen
+          name="Keuangan"
+          component={FinanceScreen}
+          options={{
+            title: 'Keuangan',
+            tabBarIcon: ({ color, size }) => <Wallet size={size} color={color} />,
+          }}
+        />
+        <Tab.Screen
+          name="Jadwal"
+          component={CalendarScreen}
+          options={{
+            title: 'Jadwal',
+            tabBarIcon: ({ color, size }) => <CalendarDays size={size} color={color} />,
+          }}
+        />
+      </Tab.Navigator>
+
+      <SettingsModal
+        visible={settingsVisible}
+        onClose={() => setSettingsVisible(false)}
+        onDataRestored={() => setReloadKey((k) => k + 1)}
+      />
+    </NavigationContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

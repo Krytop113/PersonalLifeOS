@@ -49,25 +49,31 @@ function isoDayToExpoWeekday(isoDay: number): number {
 export const notificationService = {
   async initChannelAndPermissions(): Promise<boolean> {
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-        name: 'Pengingat Jadwal (H-30)',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#3B82F6',
-      });
+      try {
+        await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+          name: 'Pengingat Jadwal (H-30)',
+          importance: Notifications.AndroidImportance.HIGH,
+        });
+      } catch {
+        // Ignore channel setup errors on environments that do not support it (e.g. Expo Go)
+      }
     }
 
     if (!Device.isDevice) {
       return false;
     }
 
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    if (existingStatus === 'granted') {
-      return true;
-    }
+    try {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      if (existingStatus === 'granted') {
+        return true;
+      }
 
-    const { status } = await Notifications.requestPermissionsAsync();
-    return status === 'granted';
+      const { status } = await Notifications.requestPermissionsAsync();
+      return status === 'granted';
+    } catch {
+      return false;
+    }
   },
 
   async cancel(notificationId?: string): Promise<void> {
@@ -76,6 +82,14 @@ export const notificationService = {
       await Notifications.cancelScheduledNotificationAsync(notificationId);
     } catch {
       // Ignore if notification already fired or was removed
+    }
+  },
+
+  async cancelAll(): Promise<void> {
+    try {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+    } catch {
+      // Ignore if unsupported in current environment
     }
   },
 

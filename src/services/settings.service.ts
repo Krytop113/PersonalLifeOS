@@ -2,20 +2,47 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { getDb } from '../db/client';
+import { ScheduleBlock } from '../types/models';
+import { notificationService } from './notification.service';
 
 const PIN_SETTING_KEY = 'pin_code';
 
+interface BackupDataTables {
+  todos: Record<string, unknown>[];
+  wishlists: Record<string, unknown>[];
+  finance_categories: Record<string, unknown>[];
+  transactions: Record<string, unknown>[];
+  schedules: Record<string, unknown>[];
+  app_settings: Record<string, unknown>[];
+}
+
 interface BackupPayload {
+  app: string;
   version: number;
   exportedAt: string;
-  tables: {
-    todos: Record<string, unknown>[];
-    wishlists: Record<string, unknown>[];
-    finance_categories: Record<string, unknown>[];
-    transactions: Record<string, unknown>[];
-    schedules: Record<string, unknown>[];
-    app_settings: Record<string, unknown>[];
-  };
+  data: BackupDataTables;
+}
+
+export interface ImportBackupResult {
+  success: boolean;
+  message: string;
+}
+
+function isValidBackupPayload(parsed: unknown): parsed is BackupPayload {
+  if (!parsed || typeof parsed !== 'object') return false;
+  const obj = parsed as Partial<BackupPayload>;
+  if (obj.app !== 'PersonalLifeOS') return false;
+  if (!obj.data || typeof obj.data !== 'object') return false;
+
+  const d = obj.data as Partial<BackupDataTables>;
+  return (
+    Array.isArray(d.todos) &&
+    Array.isArray(d.wishlists) &&
+    Array.isArray(d.finance_categories) &&
+    Array.isArray(d.transactions) &&
+    Array.isArray(d.schedules) &&
+    Array.isArray(d.app_settings)
+  );
 }
 
 export const settingsService = {
@@ -54,9 +81,10 @@ export const settingsService = {
       ]);
 
     const payload: BackupPayload = {
+      app: 'PersonalLifeOS',
       version: 1,
       exportedAt: new Date().toISOString(),
-      tables: {
+      data: {
         todos,
         wishlists,
         finance_categories,
@@ -76,33 +104,44 @@ export const settingsService = {
     if (canShare) {
       await Sharing.shareAsync(fileUri, {
         mimeType: 'application/json',
-        dialogTitle: 'Ekspor Cadangan Data PersonalLifeOS',
+        dialogTitle: 'Ekspor Backup PersonalLifeOS',
       });
     }
   },
 
-  async importBackupJson(): Promise<boolean> {
+  async importBackupJson(): Promise<ImportBackupResult> {
     const result = await DocumentPicker.getDocumentAsync({
-      type: 'application/json',
+      type: ['application/json', '*/*'],
       copyToCacheDirectory: true,
     });
 
     if (result.canceled || !result.assets || result.assets.length === 0) {
-      return false;
+      return { success: false, message: 'Pemilihan file dibatalkan.' };
     }
 
-    const fileUri = result.assets[0].uri;
-    const rawContent = await FileSystem.readAsStringAsync(fileUri, {
-      encoding: FileSystem.EncodingType.UTF8,
-    });
+    let parsed: unknown;
+    try {
+      const fileUri = result.assets[0].uri;
+      const rawContent = await FileSystem.readAsStringAsync(fileUri, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      parsed = JSON.parse(rawContent);
+    } catch {
+      return {
+        success: false,
+        message: 'File tidak dapat dibaca atau bukan format JSON yang valid.',
+      };
+    }
 
-    const parsed = JSON.parse(rawContent) as Partial<BackupPayload>;
-    if (!parsed.tables) {
-      throw new Error('Format file cadangan tidak valid.');
+    if (!isValidBackupPayload(parsed)) {
+      return {
+        success: false,
+        message: 'Format file backup tidak valid atau bukan milik PersonalLifeOS.',
+      };
     }
 
     const { todos, wishlists, finance_categories, transactions, schedules, app_settings } =
-      parsed.tables;
+      parsed.data;
 
     const db = await getDb();
     await db.withTransactionAsync(async () => {
@@ -115,7 +154,7 @@ export const settingsService = {
         DELETE FROM app_settings;
       `);
 
-      for (const row of todos ?? []) {
+      for (const row of todos) {
         await db.runAsync(
           'INSERT INTO todos (id, title, description, priority, deadline, is_completed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
           [
@@ -130,7 +169,7 @@ export const settingsService = {
         );
       }
 
-      for (const row of wishlists ?? []) {
+      for (const row of wishlists) {
         await db.runAsync(
           'INSERT INTO wishlists (id, title, category_type, price, link, description, is_achieved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           [
@@ -146,7 +185,7 @@ export const settingsService = {
         );
       }
 
-      for (const row of finance_categories ?? []) {
+      for (const row of finance_categories) {
         await db.runAsync(
           'INSERT INTO finance_categories (id, name, type, is_default) VALUES (?, ?, ?, ?)',
           [
@@ -158,7 +197,7 @@ export const settingsService = {
         );
       }
 
-      for (const row of transactions ?? []) {
+      for (const row of transactions) {
         await db.runAsync(
           'INSERT INTO transactions (id, type, amount, category, note, transaction_date, month_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           [
@@ -174,7 +213,7 @@ export const settingsService = {
         );
       }
 
-      for (const row of schedules ?? []) {
+      for (const row of schedules) {
         await db.runAsync(
           'INSERT INTO schedules (id, title, description, is_recurring, day_of_week, specific_date, start_time, end_time, color_tag, reminder_enabled, notification_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
@@ -188,13 +227,13 @@ export const settingsService = {
             row.end_time as string,
             (row.color_tag as string) ?? '#3B82F6',
             (row.reminder_enabled as number) ?? 1,
-            (row.notification_id as string | null) ?? null,
+            null,
             row.created_at as string,
           ]
         );
       }
 
-      for (const row of app_settings ?? []) {
+      for (const row of app_settings) {
         await db.runAsync('INSERT INTO app_settings (key, value) VALUES (?, ?)', [
           row.key as string,
           (row.value as string | null) ?? null,
@@ -202,6 +241,36 @@ export const settingsService = {
       }
     });
 
-    return true;
+    // Re-sync H-30 alarms for all restored schedules with reminder_enabled = 1
+    await notificationService.cancelAll();
+    for (const row of schedules) {
+      if ((row.reminder_enabled as number) === 1) {
+        const block: ScheduleBlock = {
+          id: row.id as string,
+          title: row.title as string,
+          description: (row.description as string | null) ?? undefined,
+          isRecurring: (row.is_recurring as number) === 1,
+          dayOfWeek: row.day_of_week as number,
+          specificDate: (row.specific_date as string | null) ?? undefined,
+          startTime: row.start_time as string,
+          endTime: row.end_time as string,
+          colorTag: (row.color_tag as string) ?? '#3B82F6',
+          reminderEnabled: true,
+          createdAt: row.created_at as string,
+        };
+        const newNotifId = await notificationService.scheduleH30(block);
+        if (newNotifId) {
+          await db.runAsync('UPDATE schedules SET notification_id = ? WHERE id = ?', [
+            newNotifId,
+            block.id,
+          ]);
+        }
+      }
+    }
+
+    return {
+      success: true,
+      message: 'Data cadangan berhasil dipulihkan dan alarm jadwal telah disinkronkan ulang.',
+    };
   },
 };
