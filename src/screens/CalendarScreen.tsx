@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Platform,
   StyleSheet,
   Switch,
   Text,
@@ -8,7 +9,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { Calendar, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react-native';
 import { WeeklyGrid } from '../components/calendar/WeeklyGrid';
 import { DarkModal } from '../components/common/DarkModal';
 import { FabButton } from '../components/common/FabButton';
@@ -35,6 +37,7 @@ export default function CalendarScreen() {
   const [isRecurring, setIsRecurring] = useState(true);
   const [dayOfWeek, setDayOfWeek] = useState(1);
   const [specificDate, setSpecificDate] = useState(getTodayDateString());
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [startTime, setStartTime] = useState('08:00');
   const [endTime, setEndTime] = useState('09:00');
   const [colorTag, setColorTag] = useState<string>(SCHEDULE_COLOR_TAGS[0]);
@@ -145,7 +148,7 @@ export default function CalendarScreen() {
         </TouchableOpacity>
       </View>
 
-      <WeeklyGrid schedules={schedules} onSelectSchedule={openEdit} />
+      <WeeklyGrid weekStart={weekStart} schedules={schedules} onSelectSchedule={openEdit} />
 
       <FabButton onPress={openCreate} />
 
@@ -233,14 +236,27 @@ export default function CalendarScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.inputLabel}>Tanggal (YYYY-MM-DD)</Text>
-            <TextInput
-              value={specificDate}
-              onChangeText={setSpecificDate}
-              placeholder="2026-12-09"
-              placeholderTextColor={COLORS.textSecondary}
-              style={styles.input}
-            />
+            <Text style={styles.inputLabel}>Tanggal Tertentu</Text>
+            <TouchableOpacity
+              onPress={() => setShowDatePicker(true)}
+              style={styles.datePickerBtn}
+            >
+              <Calendar size={16} color={COLORS.accentPrimary} />
+              <Text style={styles.datePickerText}>{specificDate}</Text>
+            </TouchableOpacity>
+            {showDatePicker && (
+              <DateTimePicker
+                value={new Date(`${specificDate}T00:00:00`)}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={(_, selectedDate) => {
+                  setShowDatePicker(false);
+                  if (selectedDate) {
+                    setSpecificDate(formatDateToYYYYMMDD(selectedDate));
+                  }
+                }}
+              />
+            )}
           </>
         )}
 
@@ -364,6 +380,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dayChipText: { color: COLORS.textSecondary, fontSize: 11, fontWeight: '700' },
+  datePickerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.bgElevated,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  datePickerText: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
   colorRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
   colorDot: { width: 28, height: 28, borderRadius: 14 },
   colorDotActive: { borderWidth: 3, borderColor: '#FFFFFF' },

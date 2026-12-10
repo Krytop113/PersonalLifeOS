@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { DarkModal } from '../components/common/DarkModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { FabButton } from '../components/common/FabButton';
@@ -51,6 +52,7 @@ export default function JournalScreen() {
   // Wishlist
   const [wishlistFilter, setWishlistFilter] = useState<WishlistFilter>('all');
   const [wishlists, setWishlists] = useState<WishlistItem[]>([]);
+  const [wishSelesaiExpanded, setWishSelesaiExpanded] = useState(false);
 
   // Wishlist Modal
   const [wishModalVisible, setWishModalVisible] = useState(false);
@@ -344,15 +346,53 @@ export default function JournalScreen() {
                 subtitle="Catat barang impian atau skill yang ingin kamu pelajari."
               />
             ) : (
-              wishlists.map((item) => (
-                <WishlistCard
-                  key={item.id}
-                  item={item}
-                  onToggleAchieved={handleToggleWish}
-                  onEdit={openEditWish}
-                  onDelete={handleDeleteWish}
-                />
-              ))
+              <>
+                {wishlists
+                  .filter((w) => !w.isAchieved)
+                  .map((item) => (
+                    <WishlistCard
+                      key={item.id}
+                      item={item}
+                      onToggleAchieved={handleToggleWish}
+                      onEdit={openEditWish}
+                      onDelete={handleDeleteWish}
+                    />
+                  ))}
+
+                {wishlists.some((w) => w.isAchieved) && (
+                  <View style={styles.wishSelesaiSection}>
+                    <TouchableOpacity
+                      onPress={() => setWishSelesaiExpanded((prev) => !prev)}
+                      style={styles.wishSelesaiHeader}
+                    >
+                      <View style={styles.wishSelesaiTitleRow}>
+                        {wishSelesaiExpanded ? (
+                          <ChevronDown size={16} color={COLORS.textSecondary} />
+                        ) : (
+                          <ChevronRight size={16} color={COLORS.textSecondary} />
+                        )}
+                        <Text style={styles.wishSelesaiTitle}>Selesai</Text>
+                      </View>
+                      <Text style={styles.wishSelesaiCount}>
+                        {wishlists.filter((w) => w.isAchieved).length}
+                      </Text>
+                    </TouchableOpacity>
+
+                    {wishSelesaiExpanded &&
+                      wishlists
+                        .filter((w) => w.isAchieved)
+                        .map((item) => (
+                          <WishlistCard
+                            key={item.id}
+                            item={item}
+                            onToggleAchieved={handleToggleWish}
+                            onEdit={openEditWish}
+                            onDelete={handleDeleteWish}
+                          />
+                        ))}
+                  </View>
+                )}
+              </>
             )}
           </ScrollView>
         </View>
@@ -554,6 +594,16 @@ const styles = StyleSheet.create({
   subTabText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '600' },
   subTabTextActive: { color: COLORS.textPrimary },
   scrollContent: { padding: 16, paddingBottom: 96 },
+  wishSelesaiSection: { marginTop: 12 },
+  wishSelesaiHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  wishSelesaiTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  wishSelesaiTitle: { color: COLORS.incomeGreen, fontSize: 15, fontWeight: '700' },
+  wishSelesaiCount: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '600' },
   inputLabel: {
     color: COLORS.textSecondary,
     fontSize: 12,

@@ -61,6 +61,20 @@ export interface HistoricalMonthSummary {
   topExpenseCategory: string;
 }
 
+export interface AllMonthsRecap {
+  totalAllTimeIncome: number;
+  totalAllTimeExpense: number;
+  netAccumulatedBalance: number;
+  savingsRatePercentage: number;
+  averageMonthlyIncome: number;
+  averageMonthlyExpense: number;
+  monthlySeries: HistoricalMonthSummary[];
+  allTimeExpenseByCategory: { category: string; total: number; percentage: number }[];
+  highestExpenseMonth?: HistoricalMonthSummary;
+  highestSavingsMonth?: HistoricalMonthSummary;
+  insights: string[];
+}
+
 export interface ScheduleBlock {
   id: string;
   title: string;

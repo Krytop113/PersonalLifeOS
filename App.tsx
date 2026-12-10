@@ -66,7 +66,14 @@ export default function App() {
     return (
       <>
         <StatusBar barStyle="light-content" />
-        <PinLockScreen expectedPin={pinCode} onUnlock={() => setUnlocked(true)} />
+        <PinLockScreen
+          expectedPin={pinCode}
+          onUnlock={() => setUnlocked(true)}
+          onPinReset={() => {
+            setPinCode(null);
+            setUnlocked(true);
+          }}
+        />
       </>
     );
   }
@@ -124,6 +131,10 @@ export default function App() {
         visible={settingsVisible}
         onClose={() => setSettingsVisible(false)}
         onDataRestored={() => setReloadKey((k) => k + 1)}
+        onRequirePinVerification={(newPin) => {
+          setPinCode(newPin);
+          setUnlocked(false);
+        }}
       />
     </NavigationContainer>
   );

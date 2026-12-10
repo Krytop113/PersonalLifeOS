@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { ChevronLeft, ChevronRight, FolderCog, Trash2 } from 'lucide-react-native';
+import { BarChart3, ChevronLeft, ChevronRight, FolderCog, Trash2 } from 'lucide-react-native';
+import { AllMonthsRecapModal } from '../components/finance/AllMonthsRecapModal';
 import { DarkModal } from '../components/common/DarkModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { FabButton } from '../components/common/FabButton';
@@ -18,6 +19,7 @@ import { FinanceSummaryCard } from '../components/finance/FinanceSummaryCard';
 import { TransactionItem } from '../components/finance/TransactionItem';
 import { financeService } from '../services/finance.service';
 import {
+  AllMonthsRecap,
   FinanceCategory,
   FinanceTransaction,
   HistoricalMonthSummary,
@@ -61,6 +63,16 @@ export default function FinanceScreen() {
   const [catModalVisible, setCatModalVisible] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<TransactionType>('expense');
+
+  // All-Months Recap Modal
+  const [recapModalVisible, setRecapModalVisible] = useState(false);
+  const [recapData, setRecapData] = useState<AllMonthsRecap | null>(null);
+
+  const openRecap = async () => {
+    const data = await financeService.getAllMonthsRecap();
+    setRecapData(data);
+    setRecapModalVisible(true);
+  };
 
   const loadData = useCallback(async () => {
     const [monthlyStats, txs, hist, cats] = await Promise.all([
@@ -188,6 +200,10 @@ export default function FinanceScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        <TouchableOpacity onPress={openRecap} style={styles.recapBtn}>
+          <BarChart3 size={18} color={COLORS.accentPrimary} />
+          <Text style={styles.recapBtnText}>Rekap Keseluruhan</Text>
+        </TouchableOpacity>
         <FinanceSummaryCard stats={stats} />
         <FinanceImpactCard stats={stats} history={history} />
 
@@ -205,6 +221,12 @@ export default function FinanceScreen() {
       </ScrollView>
 
       <FabButton onPress={openTxModal} />
+
+      <AllMonthsRecapModal
+        visible={recapModalVisible}
+        recap={recapData}
+        onClose={() => setRecapModalVisible(false)}
+      />
 
       {/* Add Transaction Modal */}
       <DarkModal
@@ -383,6 +405,19 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderSubtle,
   },
   catManageText: { color: COLORS.accentPrimary, fontSize: 12, fontWeight: '600' },
+  recapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.bgSurface,
+    paddingVertical: 11,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.accentPrimary,
+  },
+  recapBtnText: { color: COLORS.accentPrimary, fontSize: 13, fontWeight: '700' },
   scrollContent: { padding: 16, paddingBottom: 96 },
   sectionTitle: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '700', marginBottom: 8 },
   inputLabel: {

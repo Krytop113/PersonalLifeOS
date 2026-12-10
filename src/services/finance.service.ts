@@ -1,11 +1,13 @@
 import { getDb } from '../db/client';
 import {
+  AllMonthsRecap,
   FinanceCategory,
   FinanceTransaction,
   HistoricalMonthSummary,
   MonthlyFinanceStats,
   TransactionType,
 } from '../types/models';
+import { formatMonthYear, formatRupiah } from '../utils/format.utils';
 import { generateId } from '../utils/id.utils';
 
 interface CategoryRow {
@@ -180,6 +182,97 @@ export const financeService = {
     }
 
     return summaries;
+  },
+
+  async getAllMonthsRecap(): Promise<AllMonthsRecap> {
+    const db = await getDb();
+    const descHistory = await this.getHistoricalMonths();
+    const monthlySeries = [...descHistory].reverse();
+
+    const totalAllTimeIncome = monthlySeries.reduce((s, m) => s + m.income, 0);
+    const totalAllTimeExpense = monthlySeries.reduce((s, m) => s + m.expense, 0);
+    const netAccumulatedBalance = totalAllTimeIncome - totalAllTimeExpense;
+    const savingsRatePercentage =
+      totalAllTimeIncome > 0
+        ? Math.round(((totalAllTimeIncome - totalAllTimeExpense) / totalAllTimeIncome) * 100)
+        : 0;
+
+    const monthCount = monthlySeries.length;
+    const averageMonthlyIncome = monthCount > 0 ? Math.round(totalAllTimeIncome / monthCount) : 0;
+    const averageMonthlyExpense = monthCount > 0 ? Math.round(totalAllTimeExpense / monthCount) : 0;
+
+    const expCatRows = await db.getAllAsync<{ category: string; total: number }>(
+      `SELECT category, SUM(amount) as total
+       FROM transactions
+       WHERE type = 'expense'
+       GROUP BY category
+       ORDER BY total DESC`
+    );
+
+    const allTimeExpenseByCategory = expCatRows.map((row) => ({
+      category: row.category,
+      total: row.total ?? 0,
+      percentage:
+        totalAllTimeExpense > 0 ? Math.round(((row.total ?? 0) / totalAllTimeExpense) * 100) : 0,
+    }));
+
+    let highestExpenseMonth: HistoricalMonthSummary | undefined;
+    let highestSavingsMonth: HistoricalMonthSummary | undefined;
+
+    for (const m of monthlySeries) {
+      if (!highestExpenseMonth || m.expense > highestExpenseMonth.expense) {
+        highestExpenseMonth = m;
+      }
+      if (!highestSavingsMonth || m.net > highestSavingsMonth.net) {
+        highestSavingsMonth = m;
+      }
+    }
+
+    const insights: string[] = [];
+    if (monthCount === 0) {
+      insights.push('Belum ada data transaksi yang tercatat untuk dianalisis.');
+    } else {
+      insights.push(
+        `Rata-rata pemasukan bulanan Anda adalah ${formatRupiah(averageMonthlyIncome)} dan pengeluaran ${formatRupiah(averageMonthlyExpense)}.`
+      );
+      if (highestExpenseMonth && highestExpenseMonth.expense > 0) {
+        insights.push(
+          `Bulan paling boros: ${formatMonthYear(highestExpenseMonth.monthKey)} (${formatRupiah(highestExpenseMonth.expense)}), dipicu kategori "${highestExpenseMonth.topExpenseCategory}".`
+        );
+      }
+      if (highestSavingsMonth) {
+        insights.push(
+          `Bulan paling hemat: ${formatMonthYear(highestSavingsMonth.monthKey)} dengan selisih bersih ${formatRupiah(highestSavingsMonth.net)}.`
+        );
+      }
+      if (savingsRatePercentage >= 20) {
+        insights.push(
+          `Rasio tabungan Anda sangat sehat (${savingsRatePercentage}% dari total pemasukan tersimpan).`
+        );
+      } else if (savingsRatePercentage > 0) {
+        insights.push(
+          `Rasio tabungan Anda ${savingsRatePercentage}%. Pertimbangkan menekan kategori pengeluaran terbesar untuk meningkatkan tabungan.`
+        );
+      } else if (totalAllTimeExpense > totalAllTimeIncome) {
+        insights.push(
+          'Peringatan: Total pengeluaran sepanjang waktu melebihi total pemasukan. Evaluasi pengeluaran rutin Anda.'
+        );
+      }
+    }
+
+    return {
+      totalAllTimeIncome,
+      totalAllTimeExpense,
+      netAccumulatedBalance,
+      savingsRatePercentage,
+      averageMonthlyIncome,
+      averageMonthlyExpense,
+      monthlySeries,
+      allTimeExpenseByCategory,
+      highestExpenseMonth,
+      highestSavingsMonth,
+      insights,
+    };
   },
 
   async createTransaction(data: {

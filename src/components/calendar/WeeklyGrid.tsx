@@ -1,51 +1,72 @@
 import React, { useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { Bell, BellOff } from 'lucide-react-native';
 import { ScheduleBlock } from '../../types/models';
-import { parseTimeHHmm } from '../../utils/date.utils';
+import { formatDateToYYYYMMDD, getTodayDateString, parseTimeHHmm } from '../../utils/date.utils';
 import { INDONESIAN_DAYS_SHORT } from '../../utils/format.utils';
 import { COLORS } from '../common/theme';
 
 const HOUR_HEIGHT = 56;
+const HEADER_HEIGHT = 48;
 const TOTAL_HEIGHT = 24 * HOUR_HEIGHT;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 interface WeeklyGridProps {
+  weekStart: string;
   schedules: ScheduleBlock[];
   onSelectSchedule: (item: ScheduleBlock) => void;
 }
 
-export function WeeklyGrid({ schedules, onSelectSchedule }: WeeklyGridProps) {
+function getWeekDates(weekStart: string): { label: string; isToday: boolean }[] {
+  const [y, m, d] = weekStart.split('-').map((v) => parseInt(v, 10));
+  const todayStr = getTodayDateString();
+  return Array.from({ length: 7 }, (_, idx) => {
+    const date = new Date(y, m - 1, d + idx);
+    const full = formatDateToYYYYMMDD(date);
+    const dd = String(date.getDate()).padStart(2, '0');
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    return { label: `${dd}/${mm}`, isToday: full === todayStr };
+  });
+}
+
+export function WeeklyGrid({ weekStart, schedules, onSelectSchedule }: WeeklyGridProps) {
   const verticalRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const gutterRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      verticalRef.current?.scrollTo({ y: 7 * HOUR_HEIGHT, animated: false });
+      const y = 7 * HOUR_HEIGHT;
+      verticalRef.current?.scrollTo({ y, animated: false });
+      gutterRef.current?.scrollTo({ y, animated: false });
     }, 50);
     return () => clearTimeout(timer);
   }, []);
 
+  const handleVerticalScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    gutterRef.current?.scrollTo({ y, animated: false });
+  };
+
+  const weekDates = getWeekDates(weekStart);
+
   return (
     <View style={styles.container}>
-      {/* Day Header Row */}
-      <View style={styles.headerRow}>
+      {/* Fixed Left Time Gutter */}
+      <View style={styles.leftColumn}>
         <View style={styles.timeGutterHeader} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEnabled={false}>
-          <View style={styles.daysHeaderInner}>
-            {INDONESIAN_DAYS_SHORT.map((day, idx) => (
-              <View key={day} style={styles.dayHeaderCell}>
-                <Text style={styles.dayHeaderText}>{day}</Text>
-                <Text style={styles.daySubText}>{idx + 1}</Text>
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      </View>
-
-      {/* Scrollable 24-Hour Grid */}
-      <ScrollView ref={verticalRef} showsVerticalScrollIndicator>
-        <View style={styles.gridBody}>
-          {/* Time Gutter */}
+        <ScrollView
+          ref={gutterRef}
+          scrollEnabled={false}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.timeGutter}>
             {HOURS.map((h) => (
               <View key={h} style={styles.hourLabelBox}>
@@ -53,9 +74,52 @@ export function WeeklyGrid({ schedules, onSelectSchedule }: WeeklyGridProps) {
               </View>
             ))}
           </View>
+        </ScrollView>
+      </View>
 
-          {/* Horizontal Day Columns */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      {/* Horizontal ScrollView: Sticky Header + Vertically Scrollable Day Columns */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+        <View>
+          {/* Sticky Day Header Row */}
+          <View style={styles.daysHeaderInner}>
+            {INDONESIAN_DAYS_SHORT.map((day, idx) => {
+              const dateInfo = weekDates[idx];
+              return (
+                <View
+                  key={day}
+                  style={[
+                    styles.dayHeaderCell,
+                    dateInfo?.isToday && styles.dayHeaderCellToday,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayHeaderText,
+                      dateInfo?.isToday && { color: COLORS.accentPrimary },
+                    ]}
+                  >
+                    {day}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.daySubText,
+                      dateInfo?.isToday && { color: COLORS.accentPrimary },
+                    ]}
+                  >
+                    {dateInfo?.label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+
+          {/* Vertically Scrollable 7 Day Columns */}
+          <ScrollView
+            ref={verticalRef}
+            onScroll={handleVerticalScroll}
+            scrollEventThrottle={16}
+            showsVerticalScrollIndicator
+          >
             <View style={styles.columnsContainer}>
               {[1, 2, 3, 4, 5, 6, 7].map((dayNum) => {
                 const daySchedules = schedules.filter((s) => s.dayOfWeek === dayNum);
@@ -128,28 +192,37 @@ export function WeeklyGrid({ schedules, onSelectSchedule }: WeeklyGridProps) {
 const COLUMN_WIDTH = 96;
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  headerRow: {
-    flexDirection: 'row',
+  container: { flex: 1, flexDirection: 'row' },
+  leftColumn: { width: 48, backgroundColor: COLORS.bgPrimary },
+  timeGutterHeader: {
+    height: HEADER_HEIGHT,
+    backgroundColor: COLORS.bgSurface,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderSubtle,
-    backgroundColor: COLORS.bgSurface,
   },
-  timeGutterHeader: { width: 48 },
-  daysHeaderInner: { flexDirection: 'row' },
+  timeGutter: { width: 48, height: TOTAL_HEIGHT, backgroundColor: COLORS.bgPrimary },
+  hourLabelBox: { height: HOUR_HEIGHT, alignItems: 'center', paddingTop: 2 },
+  hourLabelText: { color: COLORS.textSecondary, fontSize: 10, fontWeight: '600' },
+  daysHeaderInner: {
+    flexDirection: 'row',
+    height: HEADER_HEIGHT,
+    backgroundColor: COLORS.bgSurface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
+  },
   dayHeaderCell: {
     width: COLUMN_WIDTH,
-    paddingVertical: 8,
+    height: HEADER_HEIGHT,
+    justifyContent: 'center',
     alignItems: 'center',
     borderLeftWidth: 1,
     borderLeftColor: COLORS.borderSubtle,
   },
+  dayHeaderCellToday: {
+    backgroundColor: `${COLORS.accentPrimary}18`,
+  },
   dayHeaderText: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '700' },
-  daySubText: { color: COLORS.textSecondary, fontSize: 10 },
-  gridBody: { flexDirection: 'row', height: TOTAL_HEIGHT },
-  timeGutter: { width: 48, backgroundColor: COLORS.bgPrimary },
-  hourLabelBox: { height: HOUR_HEIGHT, alignItems: 'center', paddingTop: 2 },
-  hourLabelText: { color: COLORS.textSecondary, fontSize: 10, fontWeight: '600' },
+  daySubText: { color: COLORS.textSecondary, fontSize: 11, fontWeight: '600', marginTop: 1 },
   columnsContainer: { flexDirection: 'row', height: TOTAL_HEIGHT },
   dayColumn: {
     width: COLUMN_WIDTH,

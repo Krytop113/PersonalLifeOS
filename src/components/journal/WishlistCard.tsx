@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CheckCircle2, Circle, ExternalLink, Trash2 } from 'lucide-react-native';
 import { WishlistItem } from '../../types/models';
 import { formatRupiah } from '../../utils/format.utils';
@@ -20,6 +20,22 @@ export function WishlistCard({
 }: WishlistCardProps) {
   const isBarang = item.categoryType === 'barang';
   const tagColor = isBarang ? COLORS.accentPrimary : COLORS.warningAmber;
+
+  const handleOpenLink = async () => {
+    if (!item.link) return;
+    const raw = item.link.trim();
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    try {
+      const supported = await Linking.canOpenURL(normalized);
+      if (!supported) {
+        Alert.alert('Link Tidak Valid', 'Tautan tidak dapat dibuka sebagai URL yang valid.');
+        return;
+      }
+      await Linking.openURL(normalized);
+    } catch {
+      Alert.alert('Link Tidak Valid', 'Tautan tidak dapat dibuka sebagai URL yang valid.');
+    }
+  };
 
   return (
     <TouchableOpacity onPress={() => onEdit(item)} style={styles.card}>
@@ -54,12 +70,12 @@ export function WishlistCard({
         )}
 
         {isBarang && !!item.link && (
-          <View style={styles.linkRow}>
+          <TouchableOpacity onPress={handleOpenLink} style={styles.linkBtn}>
             <ExternalLink size={12} color={COLORS.accentPrimary} />
             <Text style={styles.linkText} numberOfLines={1}>
-              {item.link}
+              Buka Link: {item.link}
             </Text>
-          </View>
+          </TouchableOpacity>
         )}
       </View>
 
@@ -90,7 +106,17 @@ const styles = StyleSheet.create({
   cardTitle: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '600' },
   cardTitleCompleted: { textDecorationLine: 'line-through', color: COLORS.textSecondary },
   cardDesc: { color: COLORS.textSecondary, fontSize: 13, marginTop: 4 },
-  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
-  linkText: { color: COLORS.accentPrimary, fontSize: 12, flex: 1 },
+  linkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: `${COLORS.accentPrimary}18`,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  linkText: { color: COLORS.accentPrimary, fontSize: 12, fontWeight: '600', maxWidth: 220 },
   deleteBtn: { padding: 4, marginLeft: 8 },
 });

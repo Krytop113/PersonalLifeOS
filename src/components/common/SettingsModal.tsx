@@ -9,26 +9,40 @@ interface SettingsModalProps {
   visible: boolean;
   onClose: () => void;
   onDataRestored: () => void;
+  onRequirePinVerification: (newPin: string) => void;
 }
 
-export function SettingsModal({ visible, onClose, onDataRestored }: SettingsModalProps) {
+export function SettingsModal({
+  visible,
+  onClose,
+  onDataRestored,
+  onRequirePinVerification,
+}: SettingsModalProps) {
   const [hasPin, setHasPin] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [securityQuestion, setSecurityQuestion] = useState('');
+  const [securityAnswer, setSecurityAnswer] = useState('');
 
   useEffect(() => {
     if (visible) {
-      settingsService.getPin().then((pin) => {
-        setHasPin(Boolean(pin));
-        setPinInput('');
-      });
+      Promise.all([settingsService.getPin(), settingsService.getSecurityQuestion()]).then(
+        ([pin, q]) => {
+          setHasPin(Boolean(pin));
+          setPinInput('');
+          setSecurityQuestion(q ?? '');
+          setSecurityAnswer('');
+        }
+      );
     }
   }, [visible]);
 
   const handleTogglePin = async (enabled: boolean) => {
     if (!enabled) {
-      await settingsService.setPin(null);
+      await settingsService.disablePin();
       setHasPin(false);
       setPinInput('');
+      setSecurityQuestion('');
+      setSecurityAnswer('');
       Alert.alert('Berhasil', 'Kunci PIN dinonaktifkan.');
     } else {
       setHasPin(true);
@@ -40,9 +54,16 @@ export function SettingsModal({ visible, onClose, onDataRestored }: SettingsModa
       Alert.alert('Validasi', 'PIN harus terdiri dari 4 hingga 6 angka.');
       return;
     }
-    await settingsService.setPin(pinInput);
+    if (!securityQuestion.trim() || !securityAnswer.trim()) {
+      Alert.alert('Validasi', 'Pertanyaan dan jawaban keamanan wajib diisi.');
+      return;
+    }
+    await settingsService.setPinWithSecurity(pinInput, securityQuestion, securityAnswer);
+    const savedPin = pinInput;
     setPinInput('');
-    Alert.alert('Berhasil', 'PIN berhasil disimpan.');
+    setSecurityAnswer('');
+    onClose();
+    onRequirePinVerification(savedPin);
   };
 
   const handleExport = async () => {
@@ -94,7 +115,7 @@ export function SettingsModal({ visible, onClose, onDataRestored }: SettingsModa
         </View>
 
         {hasPin && (
-          <View style={styles.pinRow}>
+          <View style={styles.pinForm}>
             <TextInput
               value={pinInput}
               onChangeText={(t) => setPinInput(t.replace(/[^0-9]/g, ''))}
@@ -105,8 +126,22 @@ export function SettingsModal({ visible, onClose, onDataRestored }: SettingsModa
               placeholderTextColor={COLORS.textSecondary}
               style={styles.input}
             />
+            <TextInput
+              value={securityQuestion}
+              onChangeText={setSecurityQuestion}
+              placeholder="Pertanyaan Keamanan (cth: Nama hewan peliharaan?)"
+              placeholderTextColor={COLORS.textSecondary}
+              style={styles.input}
+            />
+            <TextInput
+              value={securityAnswer}
+              onChangeText={setSecurityAnswer}
+              placeholder="Jawaban Keamanan"
+              placeholderTextColor={COLORS.textSecondary}
+              style={styles.input}
+            />
             <TouchableOpacity onPress={handleSavePin} style={styles.savePinBtn}>
-              <Text style={styles.savePinText}>Simpan</Text>
+              <Text style={styles.savePinText}>Simpan PIN & Verifikasi</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -141,9 +176,8 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '700' },
   sectionDesc: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2 },
-  pinRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  pinForm: { gap: 8, marginTop: 12 },
   input: {
-    flex: 1,
     backgroundColor: COLORS.bgElevated,
     color: COLORS.textPrimary,
     borderRadius: 10,
@@ -155,9 +189,9 @@ const styles = StyleSheet.create({
   },
   savePinBtn: {
     backgroundColor: COLORS.accentPrimary,
-    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderRadius: 10,
-    justifyContent: 'center',
+    alignItems: 'center',
   },
   savePinText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   actionBtn: {

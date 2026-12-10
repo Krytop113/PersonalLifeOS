@@ -6,6 +6,8 @@ import { ScheduleBlock } from '../types/models';
 import { notificationService } from './notification.service';
 
 const PIN_SETTING_KEY = 'pin_code';
+const SECURITY_QUESTION_KEY = 'security_question';
+const SECURITY_ANSWER_KEY = 'security_answer';
 
 interface BackupDataTables {
   todos: Record<string, unknown>[];
@@ -55,16 +57,54 @@ export const settingsService = {
     return row?.value ?? null;
   },
 
-  async setPin(pin: string | null): Promise<void> {
+  async setPinWithSecurity(pin: string, question: string, answer: string): Promise<void> {
     const db = await getDb();
-    if (pin === null) {
+    await db.withTransactionAsync(async () => {
+      await db.runAsync('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', [
+        PIN_SETTING_KEY,
+        pin,
+      ]);
+      await db.runAsync('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', [
+        SECURITY_QUESTION_KEY,
+        question.trim(),
+      ]);
+      await db.runAsync('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', [
+        SECURITY_ANSWER_KEY,
+        answer.trim().toLowerCase(),
+      ]);
+    });
+  },
+
+  async disablePin(): Promise<void> {
+    const db = await getDb();
+    await db.withTransactionAsync(async () => {
       await db.runAsync('DELETE FROM app_settings WHERE key = ?', [PIN_SETTING_KEY]);
-      return;
-    }
-    await db.runAsync(
-      'INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)',
-      [PIN_SETTING_KEY, pin]
+      await db.runAsync('DELETE FROM app_settings WHERE key = ?', [SECURITY_QUESTION_KEY]);
+      await db.runAsync('DELETE FROM app_settings WHERE key = ?', [SECURITY_ANSWER_KEY]);
+    });
+  },
+
+  async getSecurityQuestion(): Promise<string | null> {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{ value: string | null }>(
+      'SELECT value FROM app_settings WHERE key = ?',
+      [SECURITY_QUESTION_KEY]
     );
+    return row?.value ?? null;
+  },
+
+  async verifySecurityAnswerAndResetPin(answer: string): Promise<boolean> {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{ value: string | null }>(
+      'SELECT value FROM app_settings WHERE key = ?',
+      [SECURITY_ANSWER_KEY]
+    );
+    const saved = row?.value?.trim().toLowerCase();
+    if (!saved || saved !== answer.trim().toLowerCase()) {
+      return false;
+    }
+    await this.disablePin();
+    return true;
   },
 
   async exportBackupJson(): Promise<void> {
