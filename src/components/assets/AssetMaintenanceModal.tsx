@@ -44,21 +44,16 @@ export function AssetMaintenanceModal({
   const [showAddAsset, setShowAddAsset] = useState(false);
   const [assetName, setAssetName] = useState('');
   const [assetCategory, setAssetCategory] = useState<AssetCategory>('motor');
-  const [assetOdometer, setAssetOdometer] = useState('');
 
   // Add Maintenance Item Form
   const [showAddItem, setShowAddItem] = useState(false);
   const [itemTitle, setItemTitle] = useState('');
   const [itemIntervalDays, setItemIntervalDays] = useState('');
-  const [itemIntervalKm, setItemIntervalKm] = useState('');
 
   // Record Log Form
   const [logTargetItem, setLogTargetItem] = useState<MaintenanceItem | null>(null);
   const [logDate, setLogDate] = useState(getTodayDateString());
-  const [logOdometer, setLogOdometer] = useState('');
-  const [logCost, setLogCost] = useState('');
   const [logNotes, setLogNotes] = useState('');
-  const [logToExpense, setLogToExpense] = useState(true);
 
   const loadAll = useCallback(async () => {
     const [a, m, l] = await Promise.all([
@@ -85,15 +80,11 @@ export function AssetMaintenanceModal({
       Alert.alert('Validasi', 'Nama aset tidak boleh kosong.');
       return;
     }
-    const odo = assetOdometer.replace(/[^0-9]/g, '');
     const created = await assetMaintenanceService.createAsset({
       name: assetName.trim(),
       category: assetCategory,
-      currentOdometer: odo ? parseInt(odo, 10) : undefined,
-      unitLabel: 'km',
     });
     setAssetName('');
-    setAssetOdometer('');
     setShowAddAsset(false);
     setSelectedAssetId(created.id);
     await loadAll();
@@ -128,24 +119,19 @@ export function AssetMaintenanceModal({
       return;
     }
     if (!itemTitle.trim()) {
-      Alert.alert('Validasi', 'Nama jadwal perawatan tidak boleh kosong.');
+      Alert.alert('Validasi', 'Judul perawatan tidak boleh kosong.');
       return;
     }
     const days = itemIntervalDays.replace(/[^0-9]/g, '');
-    const km = itemIntervalKm.replace(/[^0-9]/g, '');
-    const selectedAsset = assets.find((a) => a.id === selectedAssetId);
 
     await assetMaintenanceService.createMaintenanceItem({
       assetId: selectedAssetId,
       title: itemTitle.trim(),
       intervalDays: days ? parseInt(days, 10) : undefined,
-      intervalOdometer: km ? parseInt(km, 10) : undefined,
       lastServiceDate: getTodayDateString(),
-      lastServiceOdometer: selectedAsset?.currentOdometer,
     });
     setItemTitle('');
     setItemIntervalDays('');
-    setItemIntervalKm('');
     setShowAddItem(false);
     await loadAll();
     onDataChanged?.();
@@ -153,22 +139,17 @@ export function AssetMaintenanceModal({
 
   const handleRecordLog = async () => {
     if (!logTargetItem) return;
-    const odo = logOdometer.replace(/[^0-9]/g, '');
-    const costNum = logCost.replace(/[^0-9]/g, '');
 
     await assetMaintenanceService.recordMaintenanceLog({
       maintenanceItemId: logTargetItem.id,
       assetId: logTargetItem.assetId,
       serviceDate: logDate.trim() || getTodayDateString(),
-      odometerAtService: odo ? parseInt(odo, 10) : undefined,
-      cost: costNum ? parseInt(costNum, 10) : 0,
+      cost: 0,
       notes: logNotes.trim() || undefined,
-      logToExpense,
+      logToExpense: false,
     });
 
     setLogTargetItem(null);
-    setLogOdometer('');
-    setLogCost('');
     setLogNotes('');
     await loadAll();
     onDataChanged?.();
@@ -217,16 +198,6 @@ export function AssetMaintenanceModal({
             ))}
           </View>
 
-          <Text style={styles.inputLabel}>Odometer Saat Ini (Opsional, km)</Text>
-          <TextInput
-            value={assetOdometer}
-            onChangeText={setAssetOdometer}
-            keyboardType="numeric"
-            placeholder="Contoh: 12500"
-            placeholderTextColor={COLORS.textSecondary}
-            style={styles.input}
-          />
-
           <TouchableOpacity onPress={handleCreateAsset} style={styles.primaryBtn}>
             <Text style={styles.primaryBtnText}>Simpan Aset</Text>
           </TouchableOpacity>
@@ -255,12 +226,7 @@ export function AssetMaintenanceModal({
           <View style={styles.topRow}>
             <View>
               <Text style={styles.assetTitle}>{activeAsset.name}</Text>
-              <Text style={styles.assetMeta}>
-                Kategori: {activeAsset.category}
-                {activeAsset.currentOdometer !== undefined
-                  ? ` • Odometer: ${activeAsset.currentOdometer.toLocaleString('id-ID')} ${activeAsset.unitLabel ?? 'km'}`
-                  : ''}
-              </Text>
+              <Text style={styles.assetMeta}>Kategori: {activeAsset.category}</Text>
             </View>
             <TouchableOpacity onPress={() => handleDeleteAsset(activeAsset)}>
               <Trash2 size={16} color={COLORS.expenseRed} />
@@ -280,39 +246,24 @@ export function AssetMaintenanceModal({
 
           {showAddItem && (
             <View style={styles.formBox}>
-              <Text style={styles.inputLabel}>Nama Perawatan</Text>
+              <Text style={styles.inputLabel}>Judul Perawatan</Text>
               <TextInput
                 value={itemTitle}
                 onChangeText={setItemTitle}
-                placeholder="Contoh: Ganti Oli Mesin"
+                placeholder="Contoh: Servis Rutin / Bersihkan Filter"
                 placeholderTextColor={COLORS.textSecondary}
                 style={styles.input}
               />
 
-              <View style={styles.twoColRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Interval Hari</Text>
-                  <TextInput
-                    value={itemIntervalDays}
-                    onChangeText={setItemIntervalDays}
-                    keyboardType="numeric"
-                    placeholder="Contoh: 60"
-                    placeholderTextColor={COLORS.textSecondary}
-                    style={styles.input}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Interval km</Text>
-                  <TextInput
-                    value={itemIntervalKm}
-                    onChangeText={setItemIntervalKm}
-                    keyboardType="numeric"
-                    placeholder="Contoh: 2000"
-                    placeholderTextColor={COLORS.textSecondary}
-                    style={styles.input}
-                  />
-                </View>
-              </View>
+              <Text style={styles.inputLabel}>Interval Hari (Opsional)</Text>
+              <TextInput
+                value={itemIntervalDays}
+                onChangeText={setItemIntervalDays}
+                keyboardType="numeric"
+                placeholder="Contoh: 60"
+                placeholderTextColor={COLORS.textSecondary}
+                style={styles.input}
+              />
 
               <TouchableOpacity onPress={handleCreateItem} style={styles.primaryBtn}>
                 <Text style={styles.primaryBtnText}>Simpan Jadwal</Text>
@@ -350,26 +301,18 @@ export function AssetMaintenanceModal({
 
                   <Text style={styles.itemMeta}>
                     {item.nextDueDate ? `Jatuh tempo: ${item.nextDueDate}` : 'Tanpa target tanggal'}
-                    {item.nextDueOdometer !== undefined ? ` • ${item.nextDueOdometer} km` : ''}
                   </Text>
 
                   <TouchableOpacity
                     onPress={() => {
                       setLogTargetItem(item);
                       setLogDate(getTodayDateString());
-                      setLogOdometer(
-                        activeAsset.currentOdometer !== undefined
-                          ? String(activeAsset.currentOdometer)
-                          : ''
-                      );
-                      setLogCost('');
                       setLogNotes('');
-                      setLogToExpense(true);
                     }}
                     style={styles.logBtn}
                   >
                     <Wrench size={13} color={COLORS.textPrimary} />
-                    <Text style={styles.logBtnText}>Catat Servis</Text>
+                    <Text style={styles.logBtnText}>Catat Perawatan</Text>
                   </TouchableOpacity>
                 </View>
               );
@@ -378,8 +321,8 @@ export function AssetMaintenanceModal({
 
           {logTargetItem && (
             <View style={styles.formBox}>
-              <Text style={styles.sectionTitle}>Catat Servis: {logTargetItem.title}</Text>
-              <Text style={styles.inputLabel}>Tanggal Servis (YYYY-MM-DD)</Text>
+              <Text style={styles.sectionTitle}>Catat Perawatan: {logTargetItem.title}</Text>
+              <Text style={styles.inputLabel}>Tanggal (YYYY-MM-DD)</Text>
               <TextInput
                 value={logDate}
                 onChangeText={setLogDate}
@@ -388,52 +331,15 @@ export function AssetMaintenanceModal({
                 style={styles.input}
               />
 
-              <View style={styles.twoColRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Odometer (Opsional)</Text>
-                  <TextInput
-                    value={logOdometer}
-                    onChangeText={setLogOdometer}
-                    keyboardType="numeric"
-                    placeholder="Contoh: 14500"
-                    placeholderTextColor={COLORS.textSecondary}
-                    style={styles.input}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Biaya (Rp)</Text>
-                  <TextInput
-                    value={logCost}
-                    onChangeText={setLogCost}
-                    keyboardType="numeric"
-                    placeholder="Contoh: 75000"
-                    placeholderTextColor={COLORS.textSecondary}
-                    style={styles.input}
-                  />
-                </View>
-              </View>
-
-              <Text style={styles.inputLabel}>Catatan (Opsional)</Text>
+              <Text style={styles.inputLabel}>Keterangan (Opsional)</Text>
               <TextInput
                 value={logNotes}
                 onChangeText={setLogNotes}
-                placeholder="Catatan bengkel atau penggantian..."
+                placeholder="Catatan atau detail perawatan..."
                 placeholderTextColor={COLORS.textSecondary}
-                style={styles.input}
+                multiline
+                style={[styles.input, { minHeight: 64, textAlignVertical: 'top' }]}
               />
-
-              <View style={styles.toggleRow}>
-                <Text style={styles.inputLabel}>Catat biaya ke Pengeluaran</Text>
-                <Pressable
-                  onPress={() => setLogToExpense((prev) => !prev)}
-                  style={[
-                    styles.togglePill,
-                    logToExpense && { backgroundColor: COLORS.accentPrimary },
-                  ]}
-                >
-                  <Text style={styles.togglePillText}>{logToExpense ? 'Ya' : 'Tidak'}</Text>
-                </Pressable>
-              </View>
 
               <View style={styles.twoColRow}>
                 <TouchableOpacity
@@ -443,28 +349,24 @@ export function AssetMaintenanceModal({
                   <Text style={styles.cancelBtnText}>Batal</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleRecordLog} style={[styles.primaryBtn, { flex: 1 }]}>
-                  <Text style={styles.primaryBtnText}>Simpan Log</Text>
+                  <Text style={styles.primaryBtnText}>Simpan</Text>
                 </TouchableOpacity>
               </View>
             </View>
           )}
 
           <Text style={[styles.sectionTitle, { marginTop: 14 }]}>
-            Riwayat Servis ({assetLogs.length})
+            Riwayat Perawatan ({assetLogs.length})
           </Text>
           {assetLogs.length === 0 ? (
-            <Text style={styles.emptyText}>Belum ada riwayat servis.</Text>
+            <Text style={styles.emptyText}>Belum ada riwayat perawatan.</Text>
           ) : (
             assetLogs.slice(0, 10).map((log) => (
               <View key={log.id} style={styles.logRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.logDate}>
-                    {log.serviceDate}
-                    {log.odometerAtService !== undefined ? ` • ${log.odometerAtService} km` : ''}
-                  </Text>
+                  <Text style={styles.logDate}>{log.serviceDate}</Text>
                   {!!log.notes && <Text style={styles.logNotes}>{log.notes}</Text>}
                 </View>
-                <Text style={styles.logCost}>{formatRupiah(log.cost)}</Text>
               </View>
             ))
           )}
