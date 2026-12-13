@@ -20,7 +20,27 @@ export interface WishlistItem {
   link?: string; // Only for 'barang'
   description?: string;
   isAchieved: boolean;
+  groupId?: string;
+  actualPrice?: number;
+  purchasedAt?: string;
   createdAt: string;
+}
+
+export interface WishlistGroup {
+  id: string;
+  name: string;
+  description?: string;
+  targetDate?: string;
+  createdAt: string;
+}
+
+export interface WishlistGroupSummary {
+  group: WishlistGroup;
+  totalItems: number;
+  achievedItems: number;
+  totalEstimatedPrice: number;
+  totalActualPrice: number;
+  progressPercentage: number;
 }
 
 export interface FinanceCategory {
@@ -89,4 +109,52 @@ export interface ScheduleBlock {
   notificationId?: string;
   createdAt: string;
   isConflictingSecondary?: boolean; // Computed in service/layout: true if overlaps an earlier-created schedule
+}
+
+export type AssetCategory = 'motor' | 'mobil' | 'rumah' | 'elektronik' | 'lainnya';
+export type MaintenanceUrgency = 'aman' | 'segera' | 'terlambat';
+
+export interface AssetItem {
+  id: string;
+  name: string;
+  category: AssetCategory;
+  currentOdometer?: number;
+  unitLabel?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface MaintenanceItem {
+  id: string;
+  assetId: string;
+  title: string;
+  intervalDays?: number;
+  intervalOdometer?: number;
+  lastServiceDate?: string;
+  lastServiceOdometer?: number;
+  nextDueDate?: string;
+  nextDueOdometer?: number;
+  estimatedCost?: number;
+  notes?: string;
+  createdAt: string;
+  urgency?: MaintenanceUrgency;
+}
+
+export interface MaintenanceLog {
+  id: string;
+  maintenanceItemId: string;
+  assetId: string;
+  serviceDate: string;
+  odometerAtService?: number;
+  cost: number;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface MaintenanceDashboardSummary {
+  totalAssets: number;
+  overdueCount: number;
+  dueSoonCount: number;
+  totalSpentAllTime: number;
+  totalSpentThisMonth: number;
 }

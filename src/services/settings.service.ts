@@ -12,15 +12,20 @@ const SECURITY_ANSWER_KEY = 'security_answer';
 interface BackupDataTables {
   todos: Record<string, unknown>[];
   wishlists: Record<string, unknown>[];
+  wishlist_groups?: Record<string, unknown>[];
   finance_categories: Record<string, unknown>[];
   transactions: Record<string, unknown>[];
   schedules: Record<string, unknown>[];
   app_settings: Record<string, unknown>[];
+  assets?: Record<string, unknown>[];
+  maintenance_items?: Record<string, unknown>[];
+  maintenance_logs?: Record<string, unknown>[];
 }
 
 interface BackupPayload {
   app: string;
-  version: number;
+  version?: number;
+  schema_version?: number;
   exportedAt: string;
   data: BackupDataTables;
 }
@@ -110,27 +115,46 @@ export const settingsService = {
   async exportBackupJson(): Promise<void> {
     const db = await getDb();
 
-    const [todos, wishlists, finance_categories, transactions, schedules, app_settings] =
-      await Promise.all([
-        db.getAllAsync<Record<string, unknown>>('SELECT * FROM todos'),
-        db.getAllAsync<Record<string, unknown>>('SELECT * FROM wishlists'),
-        db.getAllAsync<Record<string, unknown>>('SELECT * FROM finance_categories'),
-        db.getAllAsync<Record<string, unknown>>('SELECT * FROM transactions'),
-        db.getAllAsync<Record<string, unknown>>('SELECT * FROM schedules'),
-        db.getAllAsync<Record<string, unknown>>('SELECT * FROM app_settings'),
-      ]);
+    const [
+      todos,
+      wishlists,
+      wishlist_groups,
+      finance_categories,
+      transactions,
+      schedules,
+      app_settings,
+      assets,
+      maintenance_items,
+      maintenance_logs,
+    ] = await Promise.all([
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM todos'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM wishlists'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM wishlist_groups'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM finance_categories'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM transactions'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM schedules'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM app_settings'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM assets'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM maintenance_items'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM maintenance_logs'),
+    ]);
 
     const payload: BackupPayload = {
       app: 'PersonalLifeOS',
-      version: 1,
+      version: 2,
+      schema_version: 2,
       exportedAt: new Date().toISOString(),
       data: {
         todos,
         wishlists,
+        wishlist_groups,
         finance_categories,
         transactions,
         schedules,
         app_settings,
+        assets,
+        maintenance_items,
+        maintenance_logs,
       },
     };
 
@@ -180,14 +204,28 @@ export const settingsService = {
       };
     }
 
-    const { todos, wishlists, finance_categories, transactions, schedules, app_settings } =
-      parsed.data;
+    const {
+      todos,
+      wishlists,
+      wishlist_groups = [],
+      finance_categories,
+      transactions,
+      schedules,
+      app_settings,
+      assets = [],
+      maintenance_items = [],
+      maintenance_logs = [],
+    } = parsed.data;
 
     const db = await getDb();
     await db.withTransactionAsync(async () => {
       await db.execAsync(`
-        DELETE FROM todos;
+        DELETE FROM maintenance_logs;
+        DELETE FROM maintenance_items;
+        DELETE FROM assets;
         DELETE FROM wishlists;
+        DELETE FROM wishlist_groups;
+        DELETE FROM todos;
         DELETE FROM finance_categories;
         DELETE FROM transactions;
         DELETE FROM schedules;
@@ -209,9 +247,22 @@ export const settingsService = {
         );
       }
 
+      for (const row of wishlist_groups) {
+        await db.runAsync(
+          'INSERT INTO wishlist_groups (id, name, description, target_date, created_at) VALUES (?, ?, ?, ?, ?)',
+          [
+            row.id as string,
+            row.name as string,
+            (row.description as string | null) ?? null,
+            (row.target_date as string | null) ?? null,
+            row.created_at as string,
+          ]
+        );
+      }
+
       for (const row of wishlists) {
         await db.runAsync(
-          'INSERT INTO wishlists (id, title, category_type, price, link, description, is_achieved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO wishlists (id, title, category_type, price, link, description, is_achieved, group_id, actual_price, purchased_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             row.id as string,
             row.title as string,
@@ -220,6 +271,9 @@ export const settingsService = {
             (row.link as string | null) ?? null,
             (row.description as string | null) ?? null,
             (row.is_achieved as number) ?? 0,
+            (row.group_id as string | null) ?? null,
+            (row.actual_price as number | null) ?? null,
+            (row.purchased_at as string | null) ?? null,
             row.created_at as string,
           ]
         );
@@ -278,6 +332,57 @@ export const settingsService = {
           row.key as string,
           (row.value as string | null) ?? null,
         ]);
+      }
+
+      for (const row of assets) {
+        await db.runAsync(
+          'INSERT INTO assets (id, name, category, current_odometer, unit_label, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [
+            row.id as string,
+            row.name as string,
+            row.category as string,
+            (row.current_odometer as number | null) ?? null,
+            (row.unit_label as string | null) ?? null,
+            (row.notes as string | null) ?? null,
+            row.created_at as string,
+          ]
+        );
+      }
+
+      for (const row of maintenance_items) {
+        await db.runAsync(
+          'INSERT INTO maintenance_items (id, asset_id, title, interval_days, interval_odometer, last_service_date, last_service_odometer, next_due_date, next_due_odometer, estimated_cost, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [
+            row.id as string,
+            row.asset_id as string,
+            row.title as string,
+            (row.interval_days as number | null) ?? null,
+            (row.interval_odometer as number | null) ?? null,
+            (row.last_service_date as string | null) ?? null,
+            (row.last_service_odometer as number | null) ?? null,
+            (row.next_due_date as string | null) ?? null,
+            (row.next_due_odometer as number | null) ?? null,
+            (row.estimated_cost as number | null) ?? null,
+            (row.notes as string | null) ?? null,
+            row.created_at as string,
+          ]
+        );
+      }
+
+      for (const row of maintenance_logs) {
+        await db.runAsync(
+          'INSERT INTO maintenance_logs (id, maintenance_item_id, asset_id, service_date, odometer_at_service, cost, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [
+            row.id as string,
+            row.maintenance_item_id as string,
+            row.asset_id as string,
+            row.service_date as string,
+            (row.odometer_at_service as number | null) ?? null,
+            (row.cost as number) ?? 0,
+            (row.notes as string | null) ?? null,
+            row.created_at as string,
+          ]
+        );
       }
     });
 

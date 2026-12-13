@@ -91,6 +91,68 @@ export async function initializeDatabase(): Promise<void> {
       );
     `);
 
+    const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+    const currentVersion = versionRow?.user_version ?? 0;
+
+    if (currentVersion < 2) {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS wishlist_groups (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NULL,
+          target_date TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        ALTER TABLE wishlists ADD COLUMN group_id TEXT NULL REFERENCES wishlist_groups(id) ON DELETE SET NULL;
+        ALTER TABLE wishlists ADD COLUMN actual_price REAL NULL;
+        ALTER TABLE wishlists ADD COLUMN purchased_at TEXT NULL;
+
+        CREATE TABLE IF NOT EXISTS assets (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL CHECK (category IN ('motor', 'mobil', 'rumah', 'elektronik', 'lainnya')),
+          current_odometer REAL NULL,
+          unit_label TEXT NULL,
+          notes TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS maintenance_items (
+          id TEXT PRIMARY KEY,
+          asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          interval_days INTEGER NULL,
+          interval_odometer REAL NULL,
+          last_service_date TEXT NULL,
+          last_service_odometer REAL NULL,
+          next_due_date TEXT NULL,
+          next_due_odometer REAL NULL,
+          estimated_cost REAL NULL,
+          notes TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_maintenance_items_asset_id ON maintenance_items (asset_id);
+
+        CREATE TABLE IF NOT EXISTS maintenance_logs (
+          id TEXT PRIMARY KEY,
+          maintenance_item_id TEXT NOT NULL REFERENCES maintenance_items(id) ON DELETE CASCADE,
+          asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+          service_date TEXT NOT NULL,
+          odometer_at_service REAL NULL,
+          cost REAL NOT NULL DEFAULT 0,
+          notes TEXT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_maintenance_logs_item_id ON maintenance_logs (maintenance_item_id);
+        CREATE INDEX IF NOT EXISTS idx_maintenance_logs_asset_id ON maintenance_logs (asset_id);
+
+        PRAGMA user_version = 2;
+      `);
+    }
+
     const countRow = await db.getFirstAsync<{ count: number }>(
       'SELECT COUNT(*) as count FROM finance_categories'
     );
