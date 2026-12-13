@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { ChevronDown, ChevronRight, FolderOpen, Tags } from 'lucide-react-native';
+import { AssetMaintenanceModal } from '../components/assets/AssetMaintenanceModal';
+import { MaintenanceDashboardCard } from '../components/assets/MaintenanceDashboardCard';
 import { DarkModal } from '../components/common/DarkModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { FabButton } from '../components/common/FabButton';
@@ -20,6 +22,10 @@ import { COLORS } from '../components/common/theme';
 import { PRIORITY_META, TodoSection } from '../components/journal/TodoSection';
 import { WishlistCard } from '../components/journal/WishlistCard';
 import { WishlistGroupModal } from '../components/journal/WishlistGroupModal';
+import {
+  assetMaintenanceService,
+  ExtendedMaintenanceDashboardSummary,
+} from '../services/asset-maintenance.service';
 import { GroupedTodos, todoService } from '../services/todo.service';
 import { wishlistService } from '../services/wishlist.service';
 import {
@@ -83,18 +89,25 @@ export default function JournalScreen() {
   const [wishDesc, setWishDesc] = useState('');
   const [wishGroupId, setWishGroupId] = useState<string | undefined>(undefined);
 
+  // Maintenance Dashboard
+  const [maintenanceSummary, setMaintenanceSummary] =
+    useState<ExtendedMaintenanceDashboardSummary | null>(null);
+  const [maintenanceModalVisible, setMaintenanceModalVisible] = useState(false);
+
   const loadData = useCallback(async () => {
     const typeFilter = wishlistFilter === 'all' ? undefined : wishlistFilter;
-    const [todos, wishes, groups, grouped] = await Promise.all([
+    const [todos, wishes, groups, grouped, maintSummary] = await Promise.all([
       todoService.getGroupedTodos(),
       wishlistService.getAll(typeFilter),
       wishlistService.getGroups(),
       wishlistService.getGrouped(typeFilter),
+      assetMaintenanceService.getDashboardSummary(3),
     ]);
     setGroupedTodos(todos);
     setWishlists(wishes);
     setWishGroups(groups);
     setGroupedWishlists(grouped);
+    setMaintenanceSummary(maintSummary);
   }, [wishlistFilter]);
 
   useEffect(() => {
@@ -299,6 +312,12 @@ export default function JournalScreen() {
 
       {activeTab === 'todo' ? (
         <ScrollView contentContainerStyle={styles.scrollContent}>
+          {maintenanceSummary && (
+            <MaintenanceDashboardCard
+              summary={maintenanceSummary}
+              onPress={() => setMaintenanceModalVisible(true)}
+            />
+          )}
           {allTodosEmpty ? (
             <EmptyState
               title="Belum ada tugas"
@@ -380,7 +399,12 @@ export default function JournalScreen() {
               <Tags size={13} color={COLORS.accentPrimary} />
               <Text style={[styles.subTabText, { color: COLORS.accentPrimary }]}>Kelola Label</Text>
             </TouchableOpacity>
-          </View>
+            <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
           <View style={styles.viewModeRow}>
             {(
@@ -407,7 +431,12 @@ export default function JournalScreen() {
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
+            <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
           <ScrollView contentContainerStyle={styles.scrollContent}>
             {wishlists.length === 0 && wishlistViewMode === 'flat' ? (
@@ -442,7 +471,12 @@ export default function JournalScreen() {
                           <ChevronRight size={16} color={COLORS.textSecondary} />
                         )}
                         <Text style={styles.wishSelesaiTitle}>Selesai</Text>
-                      </View>
+                        <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                       <Text style={styles.wishSelesaiCount}>
                         {wishlists.filter((w) => w.isAchieved).length}
                       </Text>
@@ -460,7 +494,12 @@ export default function JournalScreen() {
                             onDelete={handleDeleteWish}
                           />
                         ))}
-                  </View>
+                    <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                 )}
               </>
             ) : groupedWishlists.length === 0 ? (
@@ -488,7 +527,12 @@ export default function JournalScreen() {
                       <View style={styles.groupTitleRow}>
                         <FolderOpen size={18} color={COLORS.accentPrimary} />
                         <Text style={styles.groupCardTitle}>{groupName}</Text>
-                      </View>
+                        <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                       <View style={styles.groupHeaderRight}>
                         <Text style={styles.groupCountBadge}>
                           {summary.achievedItems}/{summary.totalItems}
@@ -498,7 +542,12 @@ export default function JournalScreen() {
                         ) : (
                           <ChevronRight size={16} color={COLORS.textSecondary} />
                         )}
-                      </View>
+                        <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                     </TouchableOpacity>
 
                     <View style={styles.groupStatsRow}>
@@ -508,7 +557,12 @@ export default function JournalScreen() {
                       <Text style={styles.groupStatText}>
                         Realisasi: {formatRupiah(summary.totalActualPrice)}
                       </Text>
-                    </View>
+                      <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
                     <View style={styles.progressTrack}>
                       <View
@@ -517,7 +571,12 @@ export default function JournalScreen() {
                           { width: `${summary.progressPercentage}%` },
                         ]}
                       />
-                    </View>
+                      <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
                     {isExpanded && (
                       <View style={styles.groupItemsWrap}>
@@ -548,7 +607,12 @@ export default function JournalScreen() {
                                       <ChevronRight size={16} color={COLORS.textSecondary} />
                                     )}
                                     <Text style={styles.wishSelesaiTitle}>Selesai</Text>
-                                  </View>
+                                    <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                                   <Text style={styles.wishSelesaiCount}>
                                     {achievedGroupItems.length}
                                   </Text>
@@ -564,18 +628,38 @@ export default function JournalScreen() {
                                       onDelete={handleDeleteWish}
                                     />
                                   ))}
-                              </View>
+                                <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                             )}
                           </>
                         )}
-                      </View>
+                        <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                     )}
-                  </View>
+                    <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
                 );
               })
             )}
           </ScrollView>
-        </View>
+          <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
       )}
 
       <FabButton onPress={activeTab === 'todo' ? openCreateTodo : openCreateWish} />
@@ -624,7 +708,12 @@ export default function JournalScreen() {
               </TouchableOpacity>
             );
           })}
-        </View>
+          <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
         <View style={styles.deadlineToggleRow}>
           <Text style={styles.inputLabel}>Gunakan Deadline?</Text>
@@ -636,7 +725,12 @@ export default function JournalScreen() {
               {todoHasDeadline ? 'Aktif' : 'Tanpa Deadline'}
             </Text>
           </Pressable>
-        </View>
+          <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
         {todoHasDeadline && (
           <View style={styles.chipRow}>
@@ -650,7 +744,12 @@ export default function JournalScreen() {
                 Jam: {formatDateTimeLocal(todoDeadlineDate).slice(11, 16)}
               </Text>
             </TouchableOpacity>
-          </View>
+            <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
         )}
 
         {pickerMode && (
@@ -700,7 +799,12 @@ export default function JournalScreen() {
               </Text>
             </TouchableOpacity>
           ))}
-        </View>
+          <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
         <Text style={styles.inputLabel}>
           {wishType === 'barang' ? 'Judul Barang' : 'Judul Skill'}
@@ -774,7 +878,12 @@ export default function JournalScreen() {
               </TouchableOpacity>
             );
           })}
-        </View>
+          <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
         <Text style={styles.inputLabel}>Deskripsi (Opsional)</Text>
         <TextInput
@@ -840,7 +949,12 @@ export default function JournalScreen() {
                   {purchaseLogExpense ? 'Ya, Catat' : 'Tidak'}
                 </Text>
               </Pressable>
-            </View>
+              <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
+    </View>
 
             <TouchableOpacity onPress={confirmPurchaseWish} style={styles.saveBtn}>
               <Text style={styles.saveBtnText}>Tandai Terbeli</Text>
@@ -848,6 +962,11 @@ export default function JournalScreen() {
           </>
         )}
       </DarkModal>
+      <AssetMaintenanceModal
+        visible={maintenanceModalVisible}
+        onClose={() => setMaintenanceModalVisible(false)}
+        onDataChanged={loadData}
+      />
     </View>
   );
 }

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StatusBar, TouchableOpacity, View } from 'react-native';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { CalendarDays, CheckSquare, Settings, Wallet } from 'lucide-react-native';
+import { CalendarDays, CheckSquare, Settings, Wallet, Wrench } from 'lucide-react-native';
+import { AssetMaintenanceModal } from './src/components/assets/AssetMaintenanceModal';
 import { PinLockScreen } from './src/components/common/PinLockScreen';
 import { SettingsModal } from './src/components/common/SettingsModal';
 import { COLORS } from './src/components/common/theme';
@@ -32,6 +33,7 @@ export default function App() {
   const [pinCode, setPinCode] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [maintenanceVisible, setMaintenanceVisible] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -92,12 +94,14 @@ export default function App() {
           tabBarActiveTintColor: COLORS.accentPrimary,
           tabBarInactiveTintColor: COLORS.textSecondary,
           headerRight: () => (
-            <TouchableOpacity
-              onPress={() => setSettingsVisible(true)}
-              style={{ marginRight: 16 }}
-            >
-              <Settings size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginRight: 16 }}>
+              <TouchableOpacity onPress={() => setMaintenanceVisible(true)}>
+                <Wrench size={20} color={COLORS.textPrimary} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setSettingsVisible(true)}>
+                <Settings size={20} color={COLORS.textPrimary} />
+              </TouchableOpacity>
+            </View>
           ),
         }}
       >
@@ -135,6 +139,12 @@ export default function App() {
           setPinCode(newPin);
           setUnlocked(false);
         }}
+      />
+
+      <AssetMaintenanceModal
+        visible={maintenanceVisible}
+        onClose={() => setMaintenanceVisible(false)}
+        onDataChanged={() => setReloadKey((k) => k + 1)}
       />
     </NavigationContainer>
   );
