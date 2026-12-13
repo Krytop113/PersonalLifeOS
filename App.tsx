@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StatusBar, TouchableOpacity, View } from 'react-native';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { CalendarDays, CheckSquare, Settings, Wallet, Wrench } from 'lucide-react-native';
+import { CalendarDays, CheckSquare, Home, Settings, Wallet, Wrench } from 'lucide-react-native';
 import { AssetMaintenanceModal } from './src/components/assets/AssetMaintenanceModal';
 import { PinLockScreen } from './src/components/common/PinLockScreen';
 import { SettingsModal } from './src/components/common/SettingsModal';
 import { COLORS } from './src/components/common/theme';
 import { initializeDatabase } from './src/db/schema';
 import CalendarScreen from './src/screens/CalendarScreen';
+import DashboardScreen from './src/screens/DashboardScreen';
 import FinanceScreen from './src/screens/FinanceScreen';
 import JournalScreen from './src/screens/JournalScreen';
 import { notificationService } from './src/services/notification.service';
@@ -84,6 +85,7 @@ export default function App() {
     <NavigationContainer theme={AppDarkTheme} key={reloadKey}>
       <StatusBar barStyle="light-content" />
       <Tab.Navigator
+        initialRouteName="Beranda"
         screenOptions={{
           headerStyle: { backgroundColor: COLORS.bgSurface },
           headerTintColor: COLORS.textPrimary,
@@ -105,6 +107,21 @@ export default function App() {
           ),
         }}
       >
+        <Tab.Screen
+          name="Beranda"
+          options={{
+            title: 'Beranda',
+            headerShown: false,
+            tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
+          }}
+        >
+          {() => (
+            <DashboardScreen
+              onOpenSettings={() => setSettingsVisible(true)}
+              onOpenMaintenance={() => setMaintenanceVisible(true)}
+            />
+          )}
+        </Tab.Screen>
         <Tab.Screen
           name="Catatan"
           component={JournalScreen}

@@ -158,3 +158,32 @@ export interface MaintenanceDashboardSummary {
   totalSpentAllTime: number;
   totalSpentThisMonth: number;
 }
+
+export interface DashboardUrgentMaintenanceItem {
+  item: MaintenanceItem;
+  assetName: string;
+  urgency: MaintenanceUrgency;
+}
+
+export interface DashboardOverview {
+  todayDate: string;
+  currentMonthKey: string;
+  finance: MonthlyFinanceStats;
+  todos: {
+    overdueCount: number;
+    todayCount: number;
+    urgentTasks: TodoItem[];
+  };
+  todaySchedules: ScheduleBlock[];
+  maintenance: {
+    totalAssets: number;
+    overdueCount: number;
+    dueSoonCount: number;
+    safeCount: number;
+    urgentItems: DashboardUrgentMaintenanceItem[];
+  };
+  wishlist: {
+    activeCount: number;
+    groups: WishlistGroupSummary[];
+  };
+}
