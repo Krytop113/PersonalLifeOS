@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, FolderOpen, Tags } from 'lucide-react-native';
 import { DarkModal } from '../components/common/DarkModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { FabButton } from '../components/common/FabButton';
@@ -19,14 +19,23 @@ import { SegmentedSwitch } from '../components/common/SegmentedSwitch';
 import { COLORS } from '../components/common/theme';
 import { PRIORITY_META, TodoSection } from '../components/journal/TodoSection';
 import { WishlistCard } from '../components/journal/WishlistCard';
+import { WishlistGroupModal } from '../components/journal/WishlistGroupModal';
 import { GroupedTodos, todoService } from '../services/todo.service';
 import { wishlistService } from '../services/wishlist.service';
-import { PriorityLevel, TodoItem, WishlistItem, WishlistType } from '../types/models';
+import {
+  PriorityLevel,
+  TodoItem,
+  WishlistGroup,
+  WishlistGroupSummary,
+  WishlistItem,
+  WishlistType,
+} from '../types/models';
 import { formatDateTimeLocal } from '../utils/date.utils';
 import { formatRupiah } from '../utils/format.utils';
 
 type ActiveTab = 'todo' | 'wishlist';
 type WishlistFilter = 'all' | WishlistType;
+type WishlistViewMode = 'flat' | 'grouped';
 
 export default function JournalScreen() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('todo');
@@ -51,8 +60,18 @@ export default function JournalScreen() {
 
   // Wishlist
   const [wishlistFilter, setWishlistFilter] = useState<WishlistFilter>('all');
+  const [wishlistViewMode, setWishlistViewMode] = useState<WishlistViewMode>('flat');
   const [wishlists, setWishlists] = useState<WishlistItem[]>([]);
+  const [wishGroups, setWishGroups] = useState<WishlistGroup[]>([]);
+  const [groupedWishlists, setGroupedWishlists] = useState<WishlistGroupSummary[]>([]);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [wishSelesaiExpanded, setWishSelesaiExpanded] = useState(false);
+  const [groupModalVisible, setGroupModalVisible] = useState(false);
+
+  // Wishlist Purchase Confirmation Modal
+  const [purchaseTarget, setPurchaseTarget] = useState<WishlistItem | null>(null);
+  const [purchaseActualPrice, setPurchaseActualPrice] = useState('');
+  const [purchaseLogExpense, setPurchaseLogExpense] = useState(true);
 
   // Wishlist Modal
   const [wishModalVisible, setWishModalVisible] = useState(false);
@@ -62,14 +81,20 @@ export default function JournalScreen() {
   const [wishPrice, setWishPrice] = useState('');
   const [wishLink, setWishLink] = useState('');
   const [wishDesc, setWishDesc] = useState('');
+  const [wishGroupId, setWishGroupId] = useState<string | undefined>(undefined);
 
   const loadData = useCallback(async () => {
-    const [todos, wishes] = await Promise.all([
+    const typeFilter = wishlistFilter === 'all' ? undefined : wishlistFilter;
+    const [todos, wishes, groups, grouped] = await Promise.all([
       todoService.getGroupedTodos(),
-      wishlistService.getAll(wishlistFilter === 'all' ? undefined : wishlistFilter),
+      wishlistService.getAll(typeFilter),
+      wishlistService.getGroups(),
+      wishlistService.getGrouped(typeFilter),
     ]);
     setGroupedTodos(todos);
     setWishlists(wishes);
+    setWishGroups(groups);
+    setGroupedWishlists(grouped);
   }, [wishlistFilter]);
 
   useEffect(() => {
@@ -153,6 +178,7 @@ export default function JournalScreen() {
     setWishPrice('');
     setWishLink('');
     setWishDesc('');
+    setWishGroupId(undefined);
     setWishModalVisible(true);
   };
 
@@ -163,6 +189,7 @@ export default function JournalScreen() {
     setWishPrice(item.price !== undefined ? String(item.price) : '');
     setWishLink(item.link ?? '');
     setWishDesc(item.description ?? '');
+    setWishGroupId(item.groupId);
     setWishModalVisible(true);
   };
 
@@ -186,6 +213,7 @@ export default function JournalScreen() {
         price: parsedPrice,
         link: wishLink,
         description: wishDesc,
+        groupId: wishGroupId,
       });
     } else {
       await wishlistService.create({
@@ -194,6 +222,7 @@ export default function JournalScreen() {
         price: parsedPrice,
         link: wishLink,
         description: wishDesc,
+        groupId: wishGroupId,
       });
     }
     setWishModalVisible(false);
@@ -202,32 +231,38 @@ export default function JournalScreen() {
 
   const handleToggleWish = async (item: WishlistItem) => {
     if (!item.isAchieved && item.categoryType === 'barang') {
-      const priceText = formatRupiah(item.price ?? 0);
-      Alert.alert(
-        'Catat ke Pengeluaran?',
-        `Catat pembelian '${item.title}' sebesar ${priceText} ke Pengeluaran bulan ini?`,
-        [
-          {
-            text: 'Tidak',
-            style: 'cancel',
-            onPress: async () => {
-              await wishlistService.toggleAchieved(item.id, false);
-              await loadData();
-            },
-          },
-          {
-            text: 'Ya, Catat',
-            onPress: async () => {
-              await wishlistService.toggleAchieved(item.id, true);
-              await loadData();
-            },
-          },
-        ]
-      );
+      setPurchaseTarget(item);
+      setPurchaseActualPrice(item.price !== undefined ? String(item.price) : '0');
+      setPurchaseLogExpense(true);
       return;
     }
-    await wishlistService.toggleAchieved(item.id, false);
+    await wishlistService.toggleAchieved(item.id, { logToExpense: false });
     await loadData();
+  };
+
+  const confirmPurchaseWish = async () => {
+    if (!purchaseTarget) return;
+    const numeric = purchaseActualPrice.replace(/[^0-9]/g, '');
+    const actualPrice = numeric ? parseInt(numeric, 10) : 0;
+
+    if (actualPrice <= 0) {
+      Alert.alert('Validasi', 'Masukkan harga pembelian aktual yang valid dalam Rupiah.');
+      return;
+    }
+
+    await wishlistService.toggleAchieved(purchaseTarget.id, {
+      logToExpense: purchaseLogExpense,
+      actualPrice,
+    });
+    setPurchaseTarget(null);
+    await loadData();
+  };
+
+  const toggleGroupExpand = (key: string) => {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [key]: !(prev[key] ?? true),
+    }));
   };
 
   const handleDeleteWish = (item: WishlistItem) => {
@@ -337,15 +372,50 @@ export default function JournalScreen() {
                 </Text>
               </TouchableOpacity>
             ))}
+
+            <TouchableOpacity
+              onPress={() => setGroupModalVisible(true)}
+              style={[styles.subTabChip, styles.manageLabelBtn]}
+            >
+              <Tags size={13} color={COLORS.accentPrimary} />
+              <Text style={[styles.subTabText, { color: COLORS.accentPrimary }]}>Kelola Label</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.viewModeRow}>
+            {(
+              [
+                { key: 'flat', label: 'Daftar Biasa' },
+                { key: 'grouped', label: 'Kelompok Label' },
+              ] as { key: WishlistViewMode; label: string }[]
+            ).map((mode) => (
+              <TouchableOpacity
+                key={mode.key}
+                onPress={() => setWishlistViewMode(mode.key)}
+                style={[
+                  styles.viewModeBtn,
+                  wishlistViewMode === mode.key && styles.viewModeBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.viewModeText,
+                    wishlistViewMode === mode.key && styles.viewModeTextActive,
+                  ]}
+                >
+                  {mode.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
 
           <ScrollView contentContainerStyle={styles.scrollContent}>
-            {wishlists.length === 0 ? (
+            {wishlists.length === 0 && wishlistViewMode === 'flat' ? (
               <EmptyState
                 title="Wishlist masih kosong"
                 subtitle="Catat barang impian atau skill yang ingin kamu pelajari."
               />
-            ) : (
+            ) : wishlistViewMode === 'flat' ? (
               <>
                 {wishlists
                   .filter((w) => !w.isAchieved)
@@ -393,6 +463,116 @@ export default function JournalScreen() {
                   </View>
                 )}
               </>
+            ) : groupedWishlists.length === 0 ? (
+              <EmptyState
+                title="Wishlist masih kosong"
+                subtitle="Buat label atau tambahkan item wishlist terlebih dahulu."
+              />
+            ) : (
+              groupedWishlists.map((summary) => {
+                const groupKey = summary.group?.id ?? '__ungrouped__';
+                const groupName = summary.group?.name ?? 'Tanpa Label';
+                const isExpanded = expandedGroups[groupKey] ?? true;
+                const groupItems = wishlists.filter((w) =>
+                  summary.group ? w.groupId === summary.group.id : !w.groupId
+                );
+                const activeGroupItems = groupItems.filter((w) => !w.isAchieved);
+                const achievedGroupItems = groupItems.filter((w) => w.isAchieved);
+
+                return (
+                  <View key={groupKey} style={styles.groupCard}>
+                    <TouchableOpacity
+                      onPress={() => toggleGroupExpand(groupKey)}
+                      style={styles.groupCardHeader}
+                    >
+                      <View style={styles.groupTitleRow}>
+                        <FolderOpen size={18} color={COLORS.accentPrimary} />
+                        <Text style={styles.groupCardTitle}>{groupName}</Text>
+                      </View>
+                      <View style={styles.groupHeaderRight}>
+                        <Text style={styles.groupCountBadge}>
+                          {summary.achievedItems}/{summary.totalItems}
+                        </Text>
+                        {isExpanded ? (
+                          <ChevronDown size={16} color={COLORS.textSecondary} />
+                        ) : (
+                          <ChevronRight size={16} color={COLORS.textSecondary} />
+                        )}
+                      </View>
+                    </TouchableOpacity>
+
+                    <View style={styles.groupStatsRow}>
+                      <Text style={styles.groupStatText}>
+                        Estimasi: {formatRupiah(summary.totalEstimatedPrice)}
+                      </Text>
+                      <Text style={styles.groupStatText}>
+                        Realisasi: {formatRupiah(summary.totalActualPrice)}
+                      </Text>
+                    </View>
+
+                    <View style={styles.progressTrack}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          { width: `${summary.progressPercentage}%` },
+                        ]}
+                      />
+                    </View>
+
+                    {isExpanded && (
+                      <View style={styles.groupItemsWrap}>
+                        {groupItems.length === 0 ? (
+                          <Text style={styles.groupEmptyText}>Belum ada item di label ini.</Text>
+                        ) : (
+                          <>
+                            {activeGroupItems.map((item) => (
+                              <WishlistCard
+                                key={item.id}
+                                item={item}
+                                onToggleAchieved={handleToggleWish}
+                                onEdit={openEditWish}
+                                onDelete={handleDeleteWish}
+                              />
+                            ))}
+
+                            {achievedGroupItems.length > 0 && (
+                              <View style={styles.wishSelesaiSection}>
+                                <TouchableOpacity
+                                  onPress={() => setWishSelesaiExpanded((prev) => !prev)}
+                                  style={styles.wishSelesaiHeader}
+                                >
+                                  <View style={styles.wishSelesaiTitleRow}>
+                                    {wishSelesaiExpanded ? (
+                                      <ChevronDown size={16} color={COLORS.textSecondary} />
+                                    ) : (
+                                      <ChevronRight size={16} color={COLORS.textSecondary} />
+                                    )}
+                                    <Text style={styles.wishSelesaiTitle}>Selesai</Text>
+                                  </View>
+                                  <Text style={styles.wishSelesaiCount}>
+                                    {achievedGroupItems.length}
+                                  </Text>
+                                </TouchableOpacity>
+
+                                {wishSelesaiExpanded &&
+                                  achievedGroupItems.map((item) => (
+                                    <WishlistCard
+                                      key={item.id}
+                                      item={item}
+                                      onToggleAchieved={handleToggleWish}
+                                      onEdit={openEditWish}
+                                      onDelete={handleDeleteWish}
+                                    />
+                                  ))}
+                              </View>
+                            )}
+                          </>
+                        )}
+                      </View>
+                    )}
+                  </View>
+                );
+              })
             )}
           </ScrollView>
         </View>
@@ -561,6 +741,41 @@ export default function JournalScreen() {
           </>
         )}
 
+        <Text style={styles.inputLabel}>Label Grup (Opsional)</Text>
+        <View style={styles.groupPickerRow}>
+          <TouchableOpacity
+            onPress={() => setWishGroupId(undefined)}
+            style={[
+              styles.groupPickerChip,
+              !wishGroupId && styles.groupPickerChipActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.groupPickerText,
+                !wishGroupId && styles.groupPickerTextActive,
+              ]}
+            >
+              Tanpa Label
+            </Text>
+          </TouchableOpacity>
+
+          {wishGroups.map((grp) => {
+            const selected = wishGroupId === grp.id;
+            return (
+              <TouchableOpacity
+                key={grp.id}
+                onPress={() => setWishGroupId(grp.id)}
+                style={[styles.groupPickerChip, selected && styles.groupPickerChipActive]}
+              >
+                <Text style={[styles.groupPickerText, selected && styles.groupPickerTextActive]}>
+                  {grp.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
         <Text style={styles.inputLabel}>Deskripsi (Opsional)</Text>
         <TextInput
           value={wishDesc}
@@ -574,6 +789,64 @@ export default function JournalScreen() {
         <TouchableOpacity onPress={saveWish} style={styles.saveBtn}>
           <Text style={styles.saveBtnText}>Simpan Wishlist</Text>
         </TouchableOpacity>
+      </DarkModal>
+
+      <WishlistGroupModal
+        visible={groupModalVisible}
+        groups={wishGroups}
+        onClose={() => setGroupModalVisible(false)}
+        onCreateGroup={async (data) => {
+          await wishlistService.createGroup(data);
+          await loadData();
+        }}
+        onUpdateGroup={async (id, data) => {
+          await wishlistService.updateGroup(id, data);
+          await loadData();
+        }}
+        onDeleteGroup={async (id) => {
+          await wishlistService.removeGroup(id);
+          await loadData();
+        }}
+      />
+
+      <DarkModal
+        visible={purchaseTarget !== null}
+        title="Konfirmasi Pembelian Wishlist"
+        onClose={() => setPurchaseTarget(null)}
+      >
+        {purchaseTarget && (
+          <>
+            <Text style={styles.purchaseTitle}>{purchaseTarget.title}</Text>
+            <Text style={styles.inputLabel}>Harga Aktual Pembelian (Rp)</Text>
+            <TextInput
+              value={purchaseActualPrice}
+              onChangeText={setPurchaseActualPrice}
+              keyboardType="numeric"
+              placeholder="Contoh: 450000"
+              placeholderTextColor={COLORS.textSecondary}
+              style={styles.input}
+            />
+
+            <View style={styles.deadlineToggleRow}>
+              <Text style={styles.inputLabel}>Catat ke Pengeluaran bulan ini</Text>
+              <Pressable
+                onPress={() => setPurchaseLogExpense((prev) => !prev)}
+                style={[
+                  styles.togglePill,
+                  purchaseLogExpense && { backgroundColor: COLORS.accentPrimary },
+                ]}
+              >
+                <Text style={styles.togglePillText}>
+                  {purchaseLogExpense ? 'Ya, Catat' : 'Tidak'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <TouchableOpacity onPress={confirmPurchaseWish} style={styles.saveBtn}>
+              <Text style={styles.saveBtnText}>Tandai Terbeli</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </DarkModal>
     </View>
   );
@@ -593,6 +866,139 @@ const styles = StyleSheet.create({
   subTabChipActive: { backgroundColor: COLORS.bgElevated, borderColor: COLORS.accentPrimary },
   subTabText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '600' },
   subTabTextActive: { color: COLORS.textPrimary },
+  manageLabelBtn: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderColor: `${COLORS.accentPrimary}55`,
+  },
+  viewModeRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingBottom: 6,
+    gap: 8,
+  },
+  viewModeBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: COLORS.bgSurface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    alignItems: 'center',
+  },
+  viewModeBtnActive: {
+    backgroundColor: `${COLORS.accentPrimary}22`,
+    borderColor: COLORS.accentPrimary,
+  },
+  viewModeText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  viewModeTextActive: {
+    color: COLORS.accentPrimary,
+  },
+  groupCard: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  groupCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  groupTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  groupCardTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  groupHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  groupCountBadge: {
+    color: COLORS.accentPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+    backgroundColor: `${COLORS.accentPrimary}22`,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  groupStatsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  groupStatText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.bgPrimary,
+    marginTop: 8,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: COLORS.incomeGreen,
+    borderRadius: 3,
+  },
+  groupItemsWrap: {
+    marginTop: 12,
+  },
+  groupEmptyText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
+  groupPickerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 6,
+  },
+  groupPickerChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: COLORS.bgPrimary,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  groupPickerChipActive: {
+    borderColor: COLORS.accentPrimary,
+    backgroundColor: `${COLORS.accentPrimary}22`,
+  },
+  groupPickerText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  groupPickerTextActive: {
+    color: COLORS.accentPrimary,
+  },
+  purchaseTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
   scrollContent: { padding: 16, paddingBottom: 96 },
   wishSelesaiSection: { marginTop: 12 },
   wishSelesaiHeader: {

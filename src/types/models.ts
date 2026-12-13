@@ -35,7 +35,7 @@ export interface WishlistGroup {
 }
 
 export interface WishlistGroupSummary {
-  group: WishlistGroup;
+  group: WishlistGroup | null;
   totalItems: number;
   achievedItems: number;
   totalEstimatedPrice: number;
