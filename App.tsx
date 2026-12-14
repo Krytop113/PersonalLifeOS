@@ -111,16 +111,10 @@ export default function App() {
           name="Beranda"
           options={{
             title: 'Beranda',
-            headerShown: false,
             tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
           }}
         >
-          {() => (
-            <DashboardScreen
-              onOpenSettings={() => setSettingsVisible(true)}
-              onOpenMaintenance={() => setMaintenanceVisible(true)}
-            />
-          )}
+          {() => <DashboardScreen onOpenMaintenance={() => setMaintenanceVisible(true)} />}
         </Tab.Screen>
         <Tab.Screen
           name="Catatan"

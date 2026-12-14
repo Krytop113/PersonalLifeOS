@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Circle,
-  Settings,
   ShoppingBag,
   Wallet,
   Wrench,
@@ -27,7 +26,6 @@ import { DashboardOverview } from '../types/models';
 import { formatRupiah } from '../utils/format.utils';
 
 interface DashboardScreenProps {
-  onOpenSettings?: () => void;
   onOpenMaintenance?: () => void;
 }
 
@@ -53,10 +51,7 @@ function formatIndonesianDate(dateStr: string): string {
   return `${HARI_ID[d.getDay()]}, ${d.getDate()} ${BULAN_ID[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-export default function DashboardScreen({
-  onOpenSettings,
-  onOpenMaintenance,
-}: DashboardScreenProps) {
+export default function DashboardScreen({ onOpenMaintenance }: DashboardScreenProps) {
   const navigation = useNavigation<any>();
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,21 +85,7 @@ export default function DashboardScreen({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* 1. Header Bar */}
-      <View style={styles.headerBar}>
-        <View>
-          <Text style={styles.appTitle}>PersonalLifeOS</Text>
-          <Text style={styles.dateSubtitle}>{formatIndonesianDate(overview.todayDate)}</Text>
-        </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity onPress={onOpenMaintenance} style={styles.headerIconBtn}>
-            <Wrench size={19} color={COLORS.textPrimary} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={onOpenSettings} style={styles.headerIconBtn}>
-            <Settings size={19} color={COLORS.textPrimary} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <Text style={styles.dateSubtitle}>{formatIndonesianDate(overview.todayDate)}</Text>
 
       {/* 2. Kartu Ringkasan Keuangan (Bulan Ini) */}
       <TouchableOpacity
@@ -344,33 +325,10 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
   },
-  headerBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-    paddingTop: 4,
-  },
-  appTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 22,
-    fontWeight: '800',
-  },
   dateSubtitle: {
     color: COLORS.textSecondary,
     fontSize: 13,
-    marginTop: 2,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  headerIconBtn: {
-    backgroundColor: COLORS.bgSurface,
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
+    marginBottom: 12,
   },
   card: {
     backgroundColor: COLORS.bgSurface,
